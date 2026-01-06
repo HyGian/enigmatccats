@@ -13,17 +13,43 @@ import chatbot from './routes/chatbot.js'
 import category from './routes/category.js'
 import recommendation from './routes/recommendation.js'
 import { loadIndexFromDB } from './services/ragService.js'
+import { createClient } from 'redis';
+import RedisStore from 'rate-limit-redis';
+import rateLimit from 'express-rate-limit';
+import { redisClient, connectRedis } from './config/redis.js';
 
 //App Config
 const app = express()
 const port = process.env.PORT || 4000
 
-// Initialize connections
+app.use(express.json())
+app.use(cors())
+
+await connectRedis();
+
+const securityLimiter = rateLimit({
+    store: new RedisStore({
+        sendCommand: (...args) => redisClient.sendCommand(args),
+    }),
+    windowMs: 1 * 60 * 1000, 
+    max: 5, 
+    handler: (req, res) => {
+        res.status(429).json({
+            success: false,
+            message: "Đợi 1 phút"
+        });
+    }
+});
+
+app.set('trust proxy', 1);
+
+app.use('/api/user/login', securityLimiter);
+app.use('/api/user/register', securityLimiter);
+
 const initializeServer = async () => {
     await connectDB()
     await connectCloudinary()
 
-    // Load RAG product index from DB after DB connection
     console.log('[Server] Loading RAG product index from database...')
     loadIndexFromDB().then(() => {
         console.log('[Server] RAG product index ready')
@@ -33,10 +59,6 @@ const initializeServer = async () => {
 }
 
 initializeServer()
-
-//Middleware
-app.use(express.json())
-app.use(cors())
 
 // api endpoints
 app.use('/api/user', user)

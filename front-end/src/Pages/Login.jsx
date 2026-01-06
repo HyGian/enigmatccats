@@ -34,8 +34,12 @@ const Login = () => {
         }
       }
     } catch (error) {
-      console.log(error);
-      toast.error(error.message);
+      if (error.response && error.response.status === 429) {
+            const serverMessage = error.response.data.message; 
+            toast.error(serverMessage);
+        } else {
+            toast.error(error.message);
+        }
     }
   };
 
